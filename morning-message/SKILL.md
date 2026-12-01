@@ -1,6 +1,6 @@
 ---
 name: "morning-message"
-description: "Writes Ben's daily Reuters News Apps morning message."
+description: "Writes Ben's morning message for the Reuters News Applications Desk at the start of each workday when requested."
 metadata:
   openclaw:
     emoji: "🌅"
@@ -9,7 +9,7 @@ metadata:
 
 # Morning Message
 
-Generates Ben's daily good-morning message for the Reuters News Applications Desk Teams channel. The message follows a strict format with four or five lines. The message is them shared with Ben via Telegram. He will tidy it up and post it to Teams himself.
+Generates Ben's morning message for the Reuters News Applications Desk Teams channel at the start of each workday when requested. The message follows a strict format with four or five lines, and is shared with Ben in the current chat for him to review and post to Teams himself.
 
 ## Message Format
 
@@ -65,7 +65,7 @@ Generates Ben's daily good-morning message for the Reuters News Applications Des
    ```bash
    vdirsyncer sync && khal list today
    ```
-5. Assemble the message and share it here in Telegram by default.
+5. Assemble the message and share it in the current chat for Ben to review and post to Teams himself.
 
 ## Style Notes
 
