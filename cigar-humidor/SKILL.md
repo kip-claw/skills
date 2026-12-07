@@ -33,6 +33,8 @@ Columns: `Date Changed`, `Pack Type`, `RH%`, `Pack Count`, `Notes`
 ### Tab 4: Smoked Cigars
 Columns: `Make`, `Model`, `Date`, `Notes`
 
+A cigar moved from the humidor to smoked status must be recorded in both places: append a row after the last populated row in `Smoked Cigars`, then remove the matching cigar from `Cigars` without leaving a blank row. To remove an inventory item, shift every subsequent populated row upward by one (preserving all columns and order) and clear only the former final populated row; do not merely clear the matched row. Read back and verify the moved smoked entry, shifted inventory rows, and blank trailing row. If the cigar was not logged in inventory, only append the smoked record.
+
 ## Google Workspace MCP
 
 Use the Google Workspace MCP and the connected Google account. Resolve workbook
@@ -65,9 +67,9 @@ When Ben asks how long cigars have been aging:
 
 ## Workflow Rules
 
-- Always confirm before adding or changing entries.
+- Follow Ben's standing instruction: when he reports smoking a cigar, log it without asking for confirmation again unless identifying details are ambiguous or missing. For humidor additions, confirm the proposed inventory row before writing.
 - Prompt for missing details before adding a cigar.
-- New entries go at the top of each tab, in row 2 after the header.
+- Append entries after the last populated row; never overwrite existing records or assume row 2 is empty. Confirm the destination row is blank before writing, then read back.
 - Use `YYYY-MM-DD` for all dates.
 - Keep Telegram replies concise; do not use tables.
 
