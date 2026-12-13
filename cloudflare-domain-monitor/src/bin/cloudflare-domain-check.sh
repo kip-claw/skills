@@ -1,7 +1,7 @@
 #!/bin/bash
 # Check Cloudflare-managed domains, optionally log to Google Sheets, and export kip-claw JSON.
 SCRIPT_START=$(date +%s)
-trap 'DURATION=$(( $(date +%s) - SCRIPT_START )); bash {{HOME}}/bin/kip-cron-log.sh "kip-cloudflare-domains" "$?" "$DURATION" "${CRON_NOTES:-}"' EXIT
+trap 'rc=$?; DURATION=$(( $(date +%s) - SCRIPT_START )); bash {{HOME}}/bin/kip-cron-log.sh "kip-cloudflare-domains" "$rc" "$DURATION" "${CRON_NOTES:-}"' EXIT
 
 set -a
 source {{HOME}}/.openclaw/.env

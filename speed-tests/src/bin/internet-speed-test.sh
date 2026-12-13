@@ -1,6 +1,6 @@
 #!/bin/bash
 SCRIPT_START=$(date +%s)
-trap 'DURATION=$(( $(date +%s) - SCRIPT_START )); bash {{HOME}}/bin/kip-cron-log.sh "kip-speedtest" "$?" "$DURATION" ""' EXIT
+trap 'rc=$?; DURATION=$(( $(date +%s) - SCRIPT_START )); bash {{HOME}}/bin/kip-cron-log.sh "kip-speedtest" "$rc" "$DURATION" ""' EXIT
 source {{HOME}}/.openclaw/.env
 
 # Ensure gog uses kip's persisted config/keyring in service/non-login contexts.
@@ -27,38 +27,31 @@ run_speedtest() {
   # Primary: official Ookla CLI (JSON). Falls back to the legacy speedtest-cli
   # Python client. The parser handles both JSON schemas.
   if [ -x "$OOKLA_BIN" ]; then
-    "$OOKLA_BIN" --accept-license --accept-gdpr --format=json 2>>"$LOG"
+    timeout 150 "$OOKLA_BIN" --accept-license --accept-gdpr --format=json 2>>"$LOG"
   elif [ -x "$LEGACY_BIN" ]; then
-    "$LEGACY_BIN" --json --secure 2>>"$LOG"
+    timeout 150 "$LEGACY_BIN" --json --secure 2>>"$LOG"
   fi
 }
 
-RESULT=""
+parse_result() {
+  local parsed
+  parsed=$(printf '%s' "$1" | python3 {{HOME}}/bin/network-speedtest-parse-core.py 2>>"$LOG") || return 1
+  IFS='|' read -r DOWNLOAD UPLOAD PING SERVER SPONSOR <<< "$parsed"
+  [[ "$DOWNLOAD" =~ ^[0-9]+([.][0-9]+)?$ && "$UPLOAD" =~ ^[0-9]+([.][0-9]+)?$ && "$PING" =~ ^[0-9]+([.][0-9]+)?$ ]] || return 1
+  PARSED="$parsed"
+}
+
+PARSED=""
 for attempt in 1 2 3; do
-  RESULT=$(run_speedtest)
-  if [ -n "$RESULT" ]; then
-    break
-  fi
-  echo "[$DATE] Speed test attempt $attempt produced no output; retrying..." >> "$LOG"
+  if RESULT=$(run_speedtest) && parse_result "$RESULT"; then break; fi
+  echo "[$DATE] Invalid speed test result on attempt $attempt" >> "$LOG"
   sleep $((attempt * 5))
 done
-
-# Last-resort fallback to the legacy client if Ookla produced nothing.
-if [ -z "$RESULT" ] && [ "$OOKLA_BIN" != "$LEGACY_BIN" ] && [ -x "$LEGACY_BIN" ]; then
-  echo "[$DATE] Ookla CLI returned no output after 3 attempts; trying legacy speedtest-cli" >> "$LOG"
-  RESULT=$("$LEGACY_BIN" --json --secure 2>>"$LOG")
+if [[ -z "$PARSED" && -x "$OOKLA_BIN" && -x "$LEGACY_BIN" ]]; then
+  RESULT=$(timeout 150 "$LEGACY_BIN" --json --secure 2>>"$LOG") && parse_result "$RESULT"
 fi
-
-if [ -z "$RESULT" ]; then
-  echo "[$DATE] Speed test failed — no output after retries" >> "$LOG"
-  exit 1
-fi
-
-PARSED=$(echo "$RESULT" | python3 {{HOME}}/bin/network-speedtest-parse-core.py)
-IFS='|' read -r DOWNLOAD UPLOAD PING SERVER SPONSOR <<< "$PARSED"
-
-if [ -z "${DOWNLOAD:-}" ] || [ -z "${UPLOAD:-}" ] || [ -z "${PING:-}" ]; then
-  echo "[$DATE] Failed: could not parse speed test output" >> "$LOG"
+if [[ -z "$PARSED" ]]; then
+  echo "[$DATE] Speed test failed after retries" >> "$LOG"
   exit 1
 fi
 
@@ -78,6 +71,9 @@ gog --no-input -a "$GOG_ACCOUNT" sheets append "$SHEET_ID" "$SHEET_RANGE" \
   "$DATE|$PARSED"
 
 if [ $? -eq 0 ]; then
+  exec 9>/tmp/kip-claw-git.lock
+  flock -w 120 9 || exit 1
+  git -C "$KIP_CLAW_REPO" diff --cached --quiet || exit 1
   python3 {{HOME}}/bin/network-speedtest-export-core.py \
     "$KIP_CLAW_JSON" "$DATE" "$DOWNLOAD" "$UPLOAD" "$PING" "$SERVER" "$SPONSOR"
 

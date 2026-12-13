@@ -3,7 +3,7 @@
 set -euo pipefail
 
 SCRIPT_START=$(date +%s)
-trap 'DURATION=$(( $(date +%s) - SCRIPT_START )); bash {{HOME}}/bin/kip-cron-log.sh "kip-humidor" "$?" "$DURATION" "${CRON_NOTES:-}"' EXIT
+trap 'rc=$?; DURATION=$(( $(date +%s) - SCRIPT_START )); bash {{HOME}}/bin/kip-cron-log.sh "kip-humidor" "$rc" "$DURATION" "${CRON_NOTES:-}"' EXIT
 
 source {{HOME}}/.openclaw/.env
 if [ -n "${GOG_KEYRING_PASSWORD:-}" ]; then

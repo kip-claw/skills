@@ -3,7 +3,7 @@
 set -uo pipefail
 
 SCRIPT_START=$(date +%s)
-trap 'DURATION=$(( $(date +%s) - SCRIPT_START )); bash {{HOME}}/bin/kip-cron-log.sh "kip-batocera-backup" "$?" "$DURATION" ""' EXIT
+trap 'rc=$?; DURATION=$(( $(date +%s) - SCRIPT_START )); bash {{HOME}}/bin/kip-cron-log.sh "kip-batocera-backup" "$rc" "$DURATION" ""' EXIT
 
 NAS_BASE="kip-nas:/srv/dev-disk-by-uuid-a170c673-36d0-4a82-a615-e7356ef68cc6/Backups/batocera"
 BAT_HOST="root@100.97.0.64"

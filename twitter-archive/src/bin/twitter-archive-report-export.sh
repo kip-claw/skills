@@ -3,7 +3,7 @@
 set -euo pipefail
 
 SCRIPT_START=$(date +%s)
-trap 'DURATION=$(( $(date +%s) - SCRIPT_START )); bash {{HOME}}/bin/kip-cron-log.sh "kip-twitter-export" "$?" "$DURATION" "${CRON_NOTES:-}"' EXIT
+trap 'rc=$?; DURATION=$(( $(date +%s) - SCRIPT_START )); bash {{HOME}}/bin/kip-cron-log.sh "kip-twitter-export" "$rc" "$DURATION" "${CRON_NOTES:-}"' EXIT
 
 export HOME="{{HOME}}"
 export PATH="/usr/local/bin:/usr/bin:/bin"
@@ -24,6 +24,11 @@ if ! timeout 10s ssh -i {{HOME}}/.ssh/nas_key -o ConnectTimeout=5 -o StrictHostK
   exit 1
 fi
 
+exec 8>{{HOME}}/.cache/birdclaw-sync.lock
+flock -w 90 8 || exit 1
+exec 9>/tmp/kip-claw-git.lock
+flock -w 120 9 || exit 1
+git -C "$KIP_CLAW_REPO" diff --cached --quiet || exit 1
 timeout 300s python3 {{HOME}}/bin/twitter-archive-export-core.py \
   "$KIP_CLAW_JSON" </dev/null >> "$LOG" 2>&1
 

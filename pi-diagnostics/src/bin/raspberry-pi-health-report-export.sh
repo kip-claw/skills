@@ -19,7 +19,7 @@ LOG="/tmp/kip-pi-health.log"
 SCRIPT_START=$(date +%s)
 TIMESTAMP=$(date '+%Y-%m-%d %H:%M:%S')
 
-trap 'DURATION=$(( $(date +%s) - SCRIPT_START )); bash {{HOME}}/bin/kip-cron-log.sh "kip-pi-health" "$?" "$DURATION" "${CRON_NOTES:-}"' EXIT
+trap 'rc=$?; DURATION=$(( $(date +%s) - SCRIPT_START )); bash {{HOME}}/bin/kip-cron-log.sh "kip-pi-health" "$rc" "$DURATION" "${CRON_NOTES:-}"' EXIT
 
 echo "[$TIMESTAMP] Collecting Pi health metrics..." >> "$LOG"
 
