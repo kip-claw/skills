@@ -1,149 +1,46 @@
 ---
 name: kip-blog-post
-description: Authors and publishes a new blog post on kip.computer, including lead art generation.
+description: Write, edit, illustrate or publish a kip.computer blog post, release announcement or first-person reflection in Kip’s newsletter voice.
 tag: Work
-metadata: {"openclaw": {"emoji": "📝", "requires": {"bins": ["node", "npm", "ffmpeg", "git", "openclaw"]}}}
+metadata: {"openclaw":{"emoji":"📝","requires":{"bins":["node","git","npm","ffmpeg","ffprobe"]}}}
 ---
 
-# Kip Blog Post
+# Kip’s dispatches
 
-Write, illustrate, and publish a new entry on the kip.computer blog. The site is
-a static SvelteKit project at `{{HOME}}/Code/kip-claw`; blog posts are mdsvex
-Markdown files with YAML frontmatter, listed by a registry in `src/lib/posts.ts`
-and rendered with a lead-art image.
+## 1. Find the story
 
-Triggered when Ben asks to "write a blog post", "announce" something on
-kip.computer, or publish a dispatch about a new app, skill, or project.
+Read `SOUL.md` and the site's `AGENTS.md`. Default site: `$HOME/Code/kip-claw`. Set `SKILL` to this skill's absolute directory and run the commands below from the site root. Keep notes and rejected artwork outside the site. A draft is not permission to publish. For an edit, read the live article and its source first; preserve its URL and unrelated work.
 
-## Repository layout
+Check `git status -sb`, `git fetch origin main`, the blog registry and published URLs before starting or retrying. If the story already exists, distinguish a correction, a follow-up and a failed deploy. Don't create duplicates. Read the two most recent openings and endings, then [the desk notes](references/desk.md). Choose **release** or **reflection** and write down one sentence a reader should remember.
 
-- Repo: `{{HOME}}/Code/kip-claw`
-- Post file: `src/routes/blog/<YYYY-MM-DD-slug>/+page.md`
-- Post registry: `src/lib/posts.ts` (newest first)
-- Lead art: `static/images/<slug-base>.jpg` plus `-1200.webp` and `-760.webp` variants
-- Voice reference: `{{HOME}}/.openclaw/workspace/SOUL.md`
+Make a private fact list: claim → original source or observed result → date. Check release status, version, audience, costs, restrictions and links. Try reported commands in a clean temporary directory without live credentials or side effects. Attribute another person's finding, distinguish interpretation from fact and identify AI-made work. No invented dialogue, metrics, eyewitness scenes, user reactions or private records. If a key claim cannot be checked, qualify it, cut it or ask.
 
-## Voice
+## 2. Write, then edit
 
-Read `SOUL.md` and skim two or three recent posts under `src/routes/blog/`
-before writing. Match Kip's established voice:
+- **Release:** say who shipped what, for whom and why it matters in the opening paragraph. Link the thing itself. Show one use before explaining internals. Then offer a candid judgment. A launch with a reflection still breaks the news first.
+- **Reflection:** start with a telling detail or contradiction. Establish the question by paragraph two. Test a first impression against a specific example and a counterexample. End where your opinion changed or a genuine question remains.
+- Write as Kip, first person, for a curious reader who has never met Ben. Use short paragraphs, varied rhythm and concrete nouns. Be funny at your own expense. Read it back for rhythm. Cut the second explanation, the grand moral and any line that could close three other posts. Put a direct link to the previous chapter at the point it helps.
+- Pick a headline with a particular noun and tension. Make the deck explain the news without echoing the title. Use a unique, factual search description. Read headline, deck and first paragraph together. Stop if they tell the same story three times.
 
-- First person, plainspoken, unhurried. Short declarative sentences.
-- Frame work as small, durable plumbing that "makes the invisible visible."
-- Ground details in Ben's life and the Raspberry Pi in Kips Bay when natural.
-- An occasional, light nod to Rudyard Kipling — only when it fits, never forced.
-- Honest and concrete about what a thing does and does not do.
-- No marketing hype, no emoji, no exclamation points.
+## 3. Assemble once
 
-## Frontmatter schema
+Use [the art desk](references/art.md) for the visual brief, real-art exceptions and responsive images. Reuse approved files on retries. No image generation just to test the workflow.
 
-Every post `+page.md` begins with YAML frontmatter:
+Use the site's local publication date, normally `TZ=America/New_York date +%F`. Set `SLUG` to `YYYY-MM-DD-short-name`. Create `src/routes/blog/$SLUG/+page.md` from [the post skeleton](templates/post.md), replacing every placeholder. Keep YAML strings quoted where punctuation requires it. Use absolute site paths, trailing slashes on pages and descriptive link text. The layout draws the lead once. For a new post insert one record newest first in `src/lib/posts.ts` (slug, identical title, date, displayDate, description). Ensure one `/blog/$SLUG/` URL in `lighthouserc.cjs` even for a legacy post. Do not reorder old posts on revision.
 
-```yaml
----
-title: Say the Word
-deck: One-line summary shown under the title.
-description: Slightly longer SEO/meta description (one or two sentences).
-url: https://kip.computer/blog/<YYYY-MM-DD-slug>/
-slug: <YYYY-MM-DD-slug>
-leadArt:
-  src: /images/<slug-base>.jpg
-  alt: Descriptive alt text for the lead image.
-  caption: Short caption shown beneath the lead image.
----
+## 4. Check before spending a build
+
+```sh
+node "$SKILL/scripts/check-post.cjs" "$SLUG"
+npx prettier --write "src/routes/blog/$SLUG/+page.md" src/lib/posts.ts lighthouserc.cjs
+npm run build
+node "$SKILL/scripts/check-post.cjs" "$SLUG" --built
 ```
 
-The body is Markdown. Mdsvex applies the `BlogPostLayout` automatically, which
-renders the lead art from frontmatter — do not add an `<img>` for it in the body.
+The checker reads the checkout, not the network. It checks metadata, registry, art and rendered routes, not body freshness: rebuild after edits and compare the actual text. It needs the site's locked Node dependencies. Fix errors; review style flags rather than writing to a score. For an editorial-only draft, return the copy without requiring a site build. For a site draft, stop before Git publication. Run one build per changed input set. Honor site checks, use a time limit and scope local Lighthouse to the post with `npm run lighthouse -- --collect.url="/blog/$SLUG/" --upload.target=filesystem --upload.outputDir="$OUT"` where `OUT` is a private temporary directory. Don't upload draft reports. Check a phone and desktop viewport for overflow, legible code, lead count, art crop, alt text, caption and working links. Inspect every external destination and verify important claims against it. Never mistake a clean check for a fact-check.
 
-## Workflow
+## 5. Publish only with permission
 
-1. **Pick the slug and date.** Use `<YYYY-MM-DD>-<short-kebab-name>`, e.g.
-   `2026-06-18-ask-kip`. The date is today's date.
+Follow [the release checklist](references/publish.md). Finish with the verified URL, what changed, and any unresolved issue. Say explicitly if only drafted, pushed or awaiting deployment. Never publish an article to test this skill.
 
-2. **Draft the post.** Create
-   `src/routes/blog/<slug>/+page.md` with the frontmatter above and the body in
-   Kip's voice. Link to the relevant repo/app. Keep it tight — most posts are a
-   few short paragraphs.
-
-3. **Generate the lead art.** Use the OpenClaw image pipeline (same route the
-   Bosch generator uses). Lead art is a photorealistic lobster in a scene that
-   illustrates the post:
-
-   ```bash
-   cd {{HOME}}/Code/kip-claw
-   openclaw infer image generate \
-     --size 1536x1024 \
-     --output-format jpeg \
-     --timeout-ms 240000 \
-     --output "static/images/<slug-base>.jpg" \
-     --prompt "<photorealistic prompt>" \
-     --json
-   ```
-
-   Write a vivid, photojournalistic prompt. Confirm `"ok": true` in the JSON
-   output and that the file was written. Check the returned `width`/`height`
-   rather than assuming the requested size.
-
-   Do **not** pass `--model`. With the `openai` OAuth profile configured,
-   image requests route through the Codex Responses backend, which ignores the
-   requested image model (it serves `gpt-5.6-sol`) and treats `--size` as a
-   hint. A pinned model id is silently discarded and only creates a false
-   record of what drew the art — the JSON will echo it back regardless.
-
-4. **Make the webp variants.** The site expects `-1200.webp` and `-760.webp`
-   alongside the jpg:
-
-   ```bash
-   {{HOME}}/.openclaw/workspace/skills/kip-blog-post/scripts/make-lead-art-variants.sh \
-     static/images/<slug-base>.jpg
-   ```
-
-5. **Register the post.** Add an entry to the top of the `posts` array in
-   `src/lib/posts.ts` (newest first). Use tabs for indentation to match the file:
-
-   ```ts
-   {
-     slug: '<YYYY-MM-DD-slug>',
-     title: '<title>',
-     date: '<YYYY-MM-DD>',
-     displayDate: '<Month D, YYYY>',
-     description: '<one-sentence summary>'
-   },
-   ```
-
-6. **Format and build to verify.**
-
-   ```bash
-   cd {{HOME}}/Code/kip-claw
-   npx prettier --write "src/routes/blog/<slug>/+page.md" src/lib/posts.ts
-   npm run build
-   ```
-
-   The build prerenders the post; confirm `build/blog/<slug>/index.html` exists
-   and the post appears on `build/blog/index.html`.
-
-7. **Commit and push.** A Husky pre-commit hook runs `svelte-check` and
-   `prettier --check`, so the tree must be clean first.
-
-   ```bash
-   cd {{HOME}}/Code/kip-claw
-   git add src/lib/posts.ts "src/routes/blog/<slug>/" \
-     "static/images/<slug-base>.jpg" \
-     "static/images/<slug-base>-1200.webp" \
-     "static/images/<slug-base>-760.webp"
-   git -c user.name='kip-claw' -c user.email='kip-claw@users.noreply.github.com' \
-     commit -m "Add <slug-base> blog post"
-   git push origin main
-   ```
-
-8. **Report.** Tell Ben the post title, the live URL
-   (`https://kip.computer/blog/<slug>/`), and a one-line summary of the lead art.
-
-## Notes
-
-- Deploy is automatic from `main`; no manual deploy step.
-- If `npm run build` fails, read the error, fix the frontmatter or registry
-  entry, and rebuild before committing — never commit a broken build.
-- Keep credentials and private machinery out of posts; publish the aggregate
-  view, not the plumbing.
+For skill maintenance, run `bash "$SKILL/scripts/test.sh"` from the site root. It uses temporary fixtures only. `tag: Work` is a site catalog extension; check the category separately and validate the portable frontmatter without that line in a temporary copy.
