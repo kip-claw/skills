@@ -1,103 +1,212 @@
 #!/usr/bin/env python3
-"""Snapshot the humidor Google Sheet into a single JSON file for kip-claw."""
+"""Validate the three public humidor feeds before writing a snapshot."""
+
 import json
-import os
+import math
 import re
 import subprocess
 import sys
-from datetime import datetime
+from datetime import date, datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
 
-LOOSE_ISO_HOUR = re.compile(r"^(\d{4}-\d{2}-\d{2}[ T])(\d)(?=:)")
+INVENTORY = "Cigars!A1:H"
+PACKS = "Boveda Changes!A1:E"
+SENSOR = "Humidor Readings!A1:D"
+HEADERS = {
+    INVENTORY: [
+        "Date Added",
+        "Maker",
+        "Model",
+        "Wrapper",
+        "Origin",
+        "Size",
+        "Gauge",
+        "Notes",
+    ],
+    PACKS: ["Date Changed", "Pack Type", "RH%", "Pack Count", "Notes"],
+    SENSOR: ["Timestamp", "Humidity (%)", "Temperature (°F)", "Sensor"],
+}
+KEYS = {
+    INVENTORY: [
+        "dateAdded",
+        "maker",
+        "model",
+        "wrapper",
+        "origin",
+        "size",
+        "gauge",
+        "notes",
+    ],
+    PACKS: ["dateChanged", "packType", "rh", "packCount", "notes"],
+    SENSOR: ["timestamp", "rh", "temperatureF", "sensor"],
+}
+LOCAL = ZoneInfo("America/New_York")
 
 
-def gog_read(account: str, sheet_id: str, tab_range: str) -> list[list[str]]:
-    """Read rows from a Google Sheet tab via gog CLI."""
-    result = subprocess.run(
-        [
-            "gog", "--no-input", "-a", account,
-            "sheets", "get", sheet_id, tab_range,
-            "--json", "--results-only",
-        ],
-        capture_output=True, text=True, timeout=60,
-        stdin=subprocess.DEVNULL,
-    )
-    if result.returncode != 0:
-        raise RuntimeError(f"gog read failed for {tab_range}: {result.stderr.strip()}")
-    data = json.loads(result.stdout)
-    return data if isinstance(data, list) else []
+def read_sheet(account: str, sheet: str, span: str) -> object:
+    """Read one range without leaking credentials or cell contents in errors.
 
-
-def rows_to_dicts(rows: list[list[str]], headers: list[str]) -> list[dict]:
-    """Convert sheet rows (no header row) into a list of dicts."""
-    out = []
-    for row in rows:
-        padded = row + [""] * (len(headers) - len(row))
-        out.append({h: padded[i] for i, h in enumerate(headers)})
-    return out
-
-
-def sensor_rows_to_dicts(rows: list[list[str]]) -> list[dict]:
-    """Convert Home Assistant sensor rows into the site's humidity format."""
-    readings = []
-    for row in rows:
-        padded = row + [""] * (4 - len(row))
-        timestamp, rh, temperature_f, _sensor = (str(value).strip() for value in padded[:4])
-        if not timestamp or not rh:
-            continue
-
-        # Some source rows use an unpadded hour, e.g. "2026-10-08 0:00:00".
-        # Normalize that one looser ISO-8601 variant before strict parsing.
-        normalized_timestamp = LOOSE_ISO_HOUR.sub(r"\g<1>0\2", timestamp, count=1)
-        parsed = datetime.fromisoformat(normalized_timestamp.replace("T", " ", 1))
-        readings.append(
-            {
-                "date": parsed.date().isoformat(),
-                "time": parsed.strftime("%H:%M:%S"),
-                "rh": rh,
-                "temperatureF": temperature_f,
-                "notes": "",
-            }
+    Args:
+        account: Configured account.
+        sheet: Workbook ID.
+        span: A1 range including the header.
+    Returns:
+        Untrusted JSON for validation.
+    Example:
+        read_sheet(account, sheet, INVENTORY)
+    """
+    try:
+        result = subprocess.run(
+            [
+                "gog",
+                "--no-input",
+                "-a",
+                account,
+                "sheets",
+                "get",
+                sheet,
+                span,
+                "--json",
+                "--results-only",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=50,
+            check=True,
+            stdin=subprocess.DEVNULL,
         )
-    return readings
+        return json.loads(result.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError):
+        raise ValueError(f"{span}: read failed or invalid JSON") from None
+
+
+def validate(row: dict[str, str], span: str, today: date) -> dict[str, str]:
+    """Check a row and convert sensor wall time to the site's two fields.
+
+    Args:
+        row: Named, trimmed cells.
+        span: Source range.
+        today: Local calendar date.
+    Returns:
+        Website row, excluding the sensor name.
+    Example:
+        validate(row, SENSOR, date.today())
+    """
+    if (span == SENSOR or row.get("rh")) and not 0 <= float(row["rh"]) <= 100:
+        raise ValueError("invalid RH")
+    if span == SENSOR:
+        stamp = row["timestamp"]
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}[ T]\d{1,2}:\d{2}:\d{2}", stamp):
+            raise ValueError("invalid timestamp")
+        when = datetime.strptime(stamp.replace("T", " "), "%Y-%m-%d %H:%M:%S")
+        if (
+            when.date() > today
+            or not row["sensor"]
+            or (row["temperatureF"] and not math.isfinite(float(row["temperatureF"])))
+        ):
+            raise ValueError("invalid reading")
+        return {
+            "date": when.date().isoformat(),
+            "time": when.time().isoformat(),
+            "rh": row["rh"],
+            "temperatureF": row["temperatureF"],
+            "notes": "",
+        }
+    raw = row[KEYS[span][0]]
+    parsed = date.fromisoformat(raw)
+    if parsed.isoformat() != raw or parsed > today:
+        raise ValueError("invalid date")
+    if span == INVENTORY and not (row["maker"] and row["model"]):
+        raise ValueError("missing cigar identity")
+    field = "gauge" if span == INVENTORY else "packCount"
+    if row[field] and (not row[field].isdecimal() or int(row[field]) < 1):
+        raise ValueError("invalid count or gauge")
+    if (
+        span == PACKS
+        and row["packType"].endswith("% RH")
+        and row["rh"]
+        and float(row["packType"][:-4]) != float(row["rh"])
+    ):
+        raise ValueError("pack rating disagrees with RH")
+    return row
+
+
+def parse(span: str, data: object) -> list[dict[str, str]]:
+    """Check source shape and required fields; preserve order and repeated rows.
+
+    Args:
+        span: Known range.
+        data: JSON from Sheets.
+    Returns:
+        Validated records, without all-blank rows.
+    Example:
+        parse(PACKS, [HEADERS[PACKS], ['2025-01-01']])
+    """
+    if not isinstance(data, list) or not data or data[0] != HEADERS[span]:
+        raise ValueError(f"{span}: missing or changed header")
+    today = datetime.now(LOCAL).date()
+    keys = KEYS[span]
+    records = []
+    for index, raw in enumerate(data[1:], 2):
+        try:
+            if (
+                not isinstance(raw, list)
+                or len(raw) > len(keys)
+                or not all(type(c) in (int, float, str) for c in raw)
+            ):
+                raise ValueError("bad cells")
+            values = [str(c).strip() for c in raw]
+            if not any(values):
+                continue
+            values.extend([""] * (len(keys) - len(values)))
+            records.append(validate(dict(zip(keys, values, strict=True)), span, today))
+        except (ValueError, OverflowError):
+            raise ValueError(
+                f"{span}: check row {index} ({', '.join(HEADERS[span])})"
+            ) from None
+    if not records:
+        raise ValueError(f"{span}: no records; confirm before replacing existing data")
+    return records
 
 
 def main() -> int:
+    """Generate a complete JSON file only after every range passes validation.
+
+    Args:
+        None. Reads path, two workbook IDs and account from the CLI.
+    Returns:
+        Exit status: 0 success, 1 validation/read failure, 2 usage error.
+    Example:
+        raise SystemExit(main())
+    """
     if len(sys.argv) != 5:
         print(
             "Usage: humidor-data-export-core.py <json_path> <cigar_sheet_id> <sensor_sheet_id> <gog_account>",
             file=sys.stderr,
         )
         return 2
-
-    json_path, cigar_sheet_id, sensor_sheet_id, gog_account = sys.argv[1:5]
-
-    # Keep inventory and Boveda data in the original workbook. Humidity now
-    # comes only from the Home Assistant sensor workbook.
-    cigar_rows = gog_read(gog_account, cigar_sheet_id, "Cigars!A2:H")
-    sensor_rows = gog_read(gog_account, sensor_sheet_id, "Humidor Readings!A2:D")
-    boveda_rows = gog_read(gog_account, cigar_sheet_id, "Boveda Changes!A2:E")
-
-    snapshot = {
-        "cigars": rows_to_dicts(
-            cigar_rows,
-            ["dateAdded", "maker", "model", "wrapper", "origin", "size", "gauge", "notes"],
-        ),
-        "humidityReadings": sensor_rows_to_dicts(sensor_rows),
-        "bovedaChanges": rows_to_dicts(
-            boveda_rows,
-            ["dateChanged", "packType", "rh", "packCount", "notes"],
-        ),
-    }
-
-    os.makedirs(os.path.dirname(json_path), exist_ok=True)
-    with open(json_path, "w", encoding="utf-8") as f:
-        json.dump(snapshot, f, indent=2)
-        f.write("\n")
-
+    path, log, sensor, account = sys.argv[1:]
+    try:
+        cigars = parse(INVENTORY, read_sheet(account, log, INVENTORY))
+        changes = parse(PACKS, read_sheet(account, log, PACKS))
+        readings = parse(SENSOR, read_sheet(account, sensor, SENSOR))
+        snapshot = {
+            "cigars": cigars,
+            "humidityReadings": readings,
+            "bovedaChanges": changes,
+        }
+        output = Path(path)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(
+            json.dumps(snapshot, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
+    except (ValueError, OSError) as exc:
+        print(f"Humidor export failed: {exc}", file=sys.stderr)
+        return 1
     print(
-        f"Wrote {len(snapshot['cigars'])} cigars, "
-        f"{len(snapshot['humidityReadings'])} readings, "
-        f"{len(snapshot['bovedaChanges'])} boveda changes"
+        f"Wrote {len(cigars)} cigars, {len(readings)} readings, {len(changes)} Boveda changes"
     )
     return 0
 
