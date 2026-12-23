@@ -86,6 +86,25 @@ if ! (
   CRON_NOTES="failed: prettier"
   exit 1
 fi
+# Refresh only the public aggregate fields. A search outage must not block Pi health.
+search_path=src/lib/searchEngines.json
+if [ -f "$KIP_CLAW_REPO/$search_path" ] && git -C "$KIP_CLAW_REPO" diff --quiet HEAD -- "$search_path"; then
+  if (
+    cd "$KIP_CLAW_REPO" || exit 1
+    snapshot=$(mktemp src/lib/.search-stats.XXXXXXXX) || exit 1
+    trap 'rm -f "$snapshot"' EXIT
+    timeout 15 /usr/bin/python3 {{HOME}}/bin/searxng-stats-export.py |
+      "$PRETTIER" --parser json > "$snapshot" &&
+      test -s "$snapshot" &&
+      chmod 644 "$snapshot" &&
+      mv "$snapshot" "$search_path" &&
+      git add -- "$search_path"
+  ) >> "$LOG" 2>&1; then
+    echo "[$TIMESTAMP] Refreshed search engine statistics" >> "$LOG"
+  else
+    echo "[$TIMESTAMP] Warning: search statistics unavailable" >> "$LOG"
+  fi
+fi
 git -C "$KIP_CLAW_REPO" add src/lib/piHealth.json
 if git -C "$KIP_CLAW_REPO" diff --cached --quiet; then
   CRON_NOTES="no changes"
