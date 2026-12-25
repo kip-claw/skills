@@ -36,4 +36,4 @@ Use the Google Workspace MCP for spreadsheet `1ybViNc3uJp9Be7Os5Cryu6E83VTxB0ZqW
 
 - Sheet ID: `1ybViNc3uJp9Be7Os5Cryu6E83VTxB0ZqWPRYYiQAMfA`
 - Requires Google Workspace MCP Sheets access.
-- Old Obsidian file archived: `{{HOME}}/obsidian-vault/Projects/Runs Log.md`
+- Old Obsidian file archived: `$OBSIDIAN_VAULT_PATH/Projects/Runs Log.md`

@@ -121,7 +121,7 @@ runs on Ben's Latitude laptop over Tailscale instead of locally on the Pi.
 Local vault notes can be narrated directly:
 
 ```bash
-{{HOME}}/bin/article-audiobook-render.sh "{{HOME}}/obsidian-vault/path/to/note.md" --format mp3
+{{HOME}}/bin/article-audiobook-render.sh "$OBSIDIAN_VAULT_PATH/path/to/note.md" --format mp3
 ```
 
 ## Logs
