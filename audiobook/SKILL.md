@@ -66,6 +66,9 @@ file per "Channel delivery" below — reporting the path in text alone does
 not make it appear as a playable/downloadable attachment in any channel,
 Control UI included.
 
+The `chunk.max_chars` limit includes narrated section titles. If a title and
+the first body chunk do not fit together, the title is narrated separately.
+
 ## Caching
 
 Per-chunk MP3 fragments are written to `~/.cache/openclaw-audiobook/<sha>.mp3`

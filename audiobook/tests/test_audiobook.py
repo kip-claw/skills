@@ -115,3 +115,25 @@ def test_dry_run_does_not_call_tts(monkeypatch, tmp_path, capsys):
     out = capsys.readouterr().out
     assert "chunk ok" in out
     assert "Test Doc" in out
+
+
+def test_chunk_document_counts_narrated_heading_toward_limit():
+    # The body alone fits exactly. Prepending its heading would exceed the limit.
+    body = "X" * 24
+    for heading in ("Chapter One", "A" * 40):
+        doc = ab.Document(title="Book", author="", sections=[ab.Section(heading, body)])
+        chunks = ab.chunk_document(doc, max_chars=24, prepend_title=True)
+        assert all(0 < len(c.text) <= 24 for c in chunks)
+        assert "".join(c.text for c in chunks) == f"{heading}.{body}"
+        assert all((c.section_idx, c.section_title) == (0, heading) for c in chunks)
+
+
+def test_chunk_document_keeps_exact_fit_heading_and_body_together():
+    doc = ab.Document(title="Book", author="", sections=[ab.Section("One", "Body.")])
+    text = "One.\n\nBody."
+    assert [c.text for c in ab.chunk_document(doc, len(text), True)] == [text]
+
+
+def test_narrated_heading_does_not_create_chunks_when_packer_returns_none():
+    doc = ab.Document(title="Book", author="", sections=[ab.Section("One", "Body.")])
+    assert ab.chunk_document(doc, max_chars=-1, prepend_title=True) == []

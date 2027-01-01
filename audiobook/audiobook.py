@@ -240,11 +240,15 @@ def chunk_document(doc: Document, max_chars: int, prepend_title: bool) -> list[C
         if not body:
             continue
         pieces = _pack_sentences(body, max_chars)
-        for i, piece in enumerate(pieces):
-            text = piece
-            if prepend_title and i == 0 and section.title and section.title != doc.title:
-                text = f"{section.title}.\n\n{piece}"
-            chunks.append(Chunk(section_idx=idx, section_title=section.title, text=text))
+        if pieces and prepend_title and section.title and section.title != doc.title:
+            heading = f"{section.title}."
+            first = f"{heading}\n\n{pieces[0]}"
+            if len(first) <= max_chars:
+                pieces[0] = first
+            else:
+                pieces = _pack_sentences(heading, max_chars) + pieces
+        for piece in pieces:
+            chunks.append(Chunk(section_idx=idx, section_title=section.title, text=piece))
     return chunks
 
 
